@@ -9,7 +9,7 @@ Bir elektrikli aracın azami hızı, batarya kapasitesi, torku ve 0-100 km/s sü
 ```
 data/
   original_Data.csv        # ham veri: 478 araç, 22 sütun (ev-database.org)
-  data_ayıklama.ipynb      # veri temizleme, 5 sütuna indirme
+  data_cleaning.ipynb      # veri temizleme, 5 sütuna indirme
   data.csv                 # modelin kullandığı temiz veri
 ML/
   ML.ipynb                 # model eğitimi ve karşılaştırma
@@ -23,7 +23,7 @@ web_app/
 
 ## Veri
 
-Ham veride 478 araç ve marka, model, batarya, şarj, boyutlar gibi 22 sütun var. `data_ayıklama.ipynb` içinde menzile doğrudan katkısı olmayan ya da hedefi sızdıran sütunlar atıldı (örneğin `efficiency_wh_per_km`, menzil zaten bundan hesaplandığı için çıkarıldı). Model şu 4 özelliği kullanıyor:
+Ham veride 478 araç ve marka, model, batarya, şarj, boyutlar gibi 22 sütun var. `data_cleaning.ipynb` içinde menzile doğrudan katkısı olmayan ya da hedefi sızdıran sütunlar atıldı (örneğin `efficiency_wh_per_km`, menzil zaten bundan hesaplandığı için çıkarıldı). Model şu 4 özelliği kullanıyor:
 
 | Özellik | Birim | Aralık |
 |---|---|---|

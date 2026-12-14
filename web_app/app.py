@@ -31,7 +31,7 @@ DB_DIR = APP_DIR / "data"
 
 MODELS = {
     "KNN": joblib.load(ML_DIR / "model_knn.pkl"),
-    "Linear": joblib.load(ML_DIR / "model_lineer.pkl"),
+    "Linear": joblib.load(ML_DIR / "model_linear.pkl"),
     "Gradient Boosting": joblib.load(ML_DIR / "model_gb.pkl"),
     "Random Forest": joblib.load(ML_DIR / "model_rF.pkl"),
 }
