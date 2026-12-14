@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EV Range Predictor</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f3f5f7; --card: #ffffff; --text: #191919; --muted: #666666; --faint: #9aa3ad;
+    --border: #dfe3e7; --grid: #eceff2; --track: #e9edf0;
+    --accent: #257de0; --accent-soft: #e6f0fc; --second: #f47230; --context: #b9c1c9;
+    --ok: #008a17; --error: #c0262d;
+    --car: #257de0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #111315; --card: #191919; --text: #efefef; --muted: #9c9c9c; --faint: #6c737a;
+      --border: #2c2f33; --grid: #25282b; --track: #2a2d31;
+      --accent: #338ced; --accent-soft: #1a2a3d; --second: #e76624; --context: #4a5056;
+      --ok: #0aac23; --error: #eb6263;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 36px 20px 60px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+  h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); }
+  .pill { font-size: 13px; color: var(--muted); border: 1px solid var(--border); background: var(--card);
+          padding: 6px 12px; border-radius: 999px; }
+  .pill b { color: var(--text); font-weight: 600; }
+  .grid { display: grid; gap: 20px; grid-template-columns: 1fr 1fr; }
+  .full { grid-column: 1 / -1; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px; min-width: 0; }
+  h2 { margin: 0 0 16px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  .note { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+
+  /* presets */
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .preset { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 999px;
+            padding: 7px 14px; font-size: 14px; cursor: pointer; width: auto; font-weight: 500; }
+  .preset:hover { border-color: var(--accent); }
+  .preset.on { background: var(--accent-soft); border-color: var(--accent); }
+
+  /* inputs */
+  .field { margin-bottom: 14px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 15px; }
+  .hint { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 12px; align-items: center; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  input[type=text] { width: 92px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+                     font-size: 15px; text-align: right; background: var(--card); color: var(--text); }
+  input.invalid { border-color: var(--error); }
+  .err { color: var(--error); font-size: 13px; min-height: 15px; margin-top: 3px; }
+  .go { width: 100%; padding: 13px; border: 0; border-radius: 10px; background: var(--accent); color: #fff;
+        font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 4px; }
+  .go:hover { filter: brightness(1.08); }
+  .go:disabled { opacity: .6; cursor: wait; }
+
+  /* car profile */
+  .profile-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .klass { font-size: 24px; font-weight: 700; }
+  .tag { color: var(--muted); margin: 4px 0 0; font-size: 14px; }
+  .badge { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; color: #fff; background: var(--car); white-space: nowrap; }
+  .stage { position: relative; margin: 8px 0 12px; }
+  .stage svg { width: 100%; height: auto; display: block; }
+  #carBody { fill: var(--car); transition: d .6s ease, fill .4s; }
+  #carWin { fill: var(--card); opacity: .85; transition: d .6s ease; }
+  .wheel { fill: #2b2f33; }
+  .hub { fill: var(--card); }
+  .spokes { stroke: #2b2f33; stroke-width: 2; transform-box: fill-box; transform-origin: center; }
+  .driving .spokes { animation: spin .35s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .speedlines line { stroke: var(--faint); stroke-width: 2; stroke-linecap: round; opacity: 0; transition: opacity .4s; }
+  .fast .speedlines line { opacity: .7; }
+  .driving .speedlines line { animation: dash .5s linear infinite; }
+  @keyframes dash { from { transform: translateX(14px); } to { transform: translateX(-14px); } }
+  .ground { stroke: var(--border); stroke-width: 2; }
+
+  .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
+  .meter .lbl { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .meter .lbl b { color: var(--text); font-weight: 600; }
+  .track { height: 8px; background: var(--track); border-radius: 4px; overflow: hidden; }
+  .track span { display: block; height: 100%; background: var(--car); border-radius: 4px; transition: width .3s, background .4s; }
+  .cells { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; height: 8px; }
+  .cells i { background: var(--track); border-radius: 2px; transition: background .2s; }
+  .cells i.on { background: var(--car); }
+
+  /* results */
+  #results { display: none; }
+  #results.show { display: contents; }
+  .tiles { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 20px; }
+  .tile { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+  .tile .v { font-size: 30px; font-weight: 700; line-height: 1.1; }
+  .tile.hero .v { font-size: 46px; color: var(--accent); }
+  .tile .v small { font-size: 16px; font-weight: 600; color: var(--muted); }
+  .tile .k { color: var(--muted); font-size: 13px; margin-top: 6px; }
+
+  .bars .model { margin-bottom: 14px; }
+  .bars .top { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; }
+  .bars .track { height: 10px; }
+  .bars .track span { background: var(--accent); width: 0; transition: width .6s ease; }
+  .bars .ref { font-size: 13px; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 12px; margin-top: 6px; }
+
+  .road svg, .scatter svg { width: 100%; height: auto; display: block; }
+  .road text, .scatter text { font-family: inherit; fill: var(--muted); font-size: 12px; }
+  .road .city { fill: var(--text); font-weight: 600; font-size: 13px; }
+  .road .city.reached { fill: var(--ok); }
+  .reach { margin: 12px 0 0; font-size: 14px; }
+
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .scatter { position: relative; }
+  .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--border);
+         border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.12);
+         white-space: nowrap; display: none; z-index: 2; }
+  .tip b { display: block; }
+
+  .near { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .ncar { border: 1px solid var(--border); border-radius: 12px; padding: 16px; position: relative; }
+  .ncar.first { border-color: var(--second); box-shadow: inset 0 0 0 1px var(--second); }
+  .ncar .rank { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .ncar .nm { font-size: 18px; font-weight: 700; margin: 4px 0 2px; }
+  .ncar .match { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin: 8px 0 12px; }
+  .ncar .match .track { flex: 1; height: 6px; }
+  .ncar .match .track span { background: var(--second); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip { font-size: 12px; background: var(--track); border-radius: 6px; padding: 3px 8px; }
+  table.cmp { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.cmp td { padding: 4px 0; border-bottom: 1px solid var(--grid); }
+  table.cmp td:nth-child(2), table.cmp td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
+  table.cmp th { font-weight: 600; color: var(--muted); text-align: right; padding-bottom: 4px; font-size: 12px; }
+  table.cmp th:first-child { text-align: left; }
+  .ncar a { font-size: 13px; color: var(--accent); display: inline-block; margin-top: 10px; }
+  .warn { background: var(--accent-soft); border-radius: 10px; padding: 14px 16px; font-size: 14px; margin-bottom: 14px; }
+  .lang { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--card); }
+  .lang button { border: 0; background: transparent; color: var(--muted); padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .lang button.on { background: var(--accent); color: #fff; }
+  .hdr-right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  code { background: var(--track); padding: 1px 6px; border-radius: 4px; font-size: 13px; }
+
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr; }
+    .tiles { grid-template-columns: 1fr 1fr; }
+    .near { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 data-i18n="title"></h1>
+      <p data-i18n="subtitle"></p>
+    </div>
+    <div class="hdr-right">
+      <div class="pill"><span data-i18n="db"></span>: <b>{{ db_source }}</b> · {{ n_cars }} <span data-i18n="cars"></span>{% if not has_names %} · <span data-i18n="noNames"></span>{% endif %}</div>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-lang="tr">TR</button><button type="button" data-lang="en">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- INPUTS -->
+    <form class="card" id="form" novalidate>
+      <h2 data-i18n="step1"></h2>
+      <div class="presets" id="presets"></div>
+      <h2 data-i18n="step2"></h2>
+      {% for key, f in fields.items() %}
+      <div class="field">
+        <label for="{{ key }}"><span data-i18n="f_{{ key }}"></span> <span class="hint">({{ f[1] }}, {{ f[2] }} – {{ f[3] }})</span></label>
+        <div class="row">
+          <input type="range" id="{{ key }}_slider" min="{{ f[2] }}" max="{{ f[3] }}" step="0.1">
+          <input type="text" id="{{ key }}" name="{{ key }}" inputmode="decimal">
+        </div>
+        <div class="err" id="{{ key }}_err"></div>
+      </div>
+      {% endfor %}
+      <button type="submit" class="go" id="btn" data-i18n="predict"></button>
+    </form>
+
+    <!-- LIVE PROFILE -->
+    <section class="card" id="profile">
+      <h2 data-i18n="yourCar"></h2>
+      <div class="profile-top">
+        <div>
+          <div class="klass" id="klass"></div>
+          <p class="tag" id="tagline"></p>
+        </div>
+        <span class="badge" id="badge"></span>
+      </div>
+      <div class="stage" id="stage">
+        <svg viewBox="0 0 260 100" aria-hidden="true">
+          <g class="speedlines">
+            <line x1="0" y1="40" x2="22" y2="40"/><line x1="6" y1="54" x2="30" y2="54"/><line x1="2" y1="68" x2="20" y2="68"/>
+          </g>
+          <g transform="translate(16,0)">
+            <path id="carBody"/>
+            <path id="carWin"/>
+            <g><circle class="wheel" cx="58" cy="76" r="15"/><circle class="hub" cx="58" cy="76" r="7"/>
+               <g class="spokes"><line x1="58" y1="70" x2="58" y2="82"/><line x1="52" y1="76" x2="64" y2="76"/></g></g>
+            <g><circle class="wheel" cx="182" cy="76" r="15"/><circle class="hub" cx="182" cy="76" r="7"/>
+               <g class="spokes"><line x1="182" y1="70" x2="182" y2="82"/><line x1="176" y1="76" x2="188" y2="76"/></g></g>
+          </g>
+          <line class="ground" x1="0" y1="92" x2="260" y2="92"/>
+        </svg>
+      </div>
+      <div class="meters">
+        <div class="meter"><div class="lbl"><span data-i18n="topSpeed"></span> <b id="m_speed"></b></div><div class="track"><span id="t_speed"></span></div></div>
+        <div class="meter"><div class="lbl"><span data-i18n="battery"></span> <b id="m_batt"></b></div><div class="cells" id="cells"></div></div>
+        <div class="meter"><div class="lbl"><span data-i18n="torque"></span> <b id="m_torque"></b></div><div class="track"><span id="t_torque"></span></div></div>
+        <div class="meter"><div class="lbl"><span data-i18n="quickness"></span> <b id="m_acc"></b></div><div class="track"><span id="t_acc"></span></div></div>
+      </div>
+    </section>
+
+    <!-- RESULTS -->
+    <div id="results">
+      <div class="tiles full">
+        <div class="tile hero"><div class="v" id="r_avg"></div><div class="k" data-i18n="k_avg"></div></div>
+        <div class="tile"><div class="v" id="r_eff"></div><div class="k" data-i18n="k_eff"></div></div>
+        <div class="tile"><div class="v" id="r_pct"></div><div class="k" data-i18n="k_pct"></div></div>
+        <div class="tile"><div class="v" id="r_stops"></div><div class="k" data-i18n="k_stops"></div></div>
+      </div>
+
+      <section class="card full road">
+        <h2 data-i18n="roadTitle"></h2>
+        <svg viewBox="0 0 900 124" id="roadSvg" role="img" aria-label="Range compared with distances from Istanbul"></svg>
+        <p class="reach" id="reach"></p>
+        <p class="note" data-i18n="roadNote"></p>
+      </section>
+
+      <section class="card bars">
+        <h2 data-i18n="modelsTitle"></h2>
+        <div id="models"></div>
+        <div class="ref" id="spread"></div>
+      </section>
+
+      <section class="card scatter">
+        <h2 data-i18n="scatterTitle"></h2>
+        <div class="legend">
+          <span><i style="background:var(--context)"></i><span data-i18n="lgDataset"></span></span>
+          <span><i style="background:var(--second)"></i><span data-i18n="lgNear"></span></span>
+          <span><i style="background:var(--accent)"></i><span data-i18n="yourCar"></span></span>
+        </div>
+        <svg viewBox="0 0 480 290" id="scatterSvg" role="img" aria-label="Battery capacity versus range"></svg>
+        <div class="tip" id="tip"></div>
+      </section>
+
+      <section class="card full">
+        <h2 data-i18n="nearTitle"></h2>
+        {% if not has_names %}
+        <div class="warn" data-i18n="noNamesWarn"></div>
+        {% endif %}
+        <div class="near" id="near"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+const FIELDS = {{ fields | tojson }};
+const POINTS = {{ points | tojson }};          // [battery, range, name]
+const KEYS = ["top_speed_kmh", "battery_capacity_kWh", "torque_nm", "acceleration_0_100_s"];  // [speed, battery, torque, 0-100]
+const $ = id => document.getElementById(id);
+
+/* ---------- language ---------- */
+const I18N = {
+  en: {
+    title: "EV Range Predictor",
+    subtitle: "Pick a car type or set the specs. Four trained models estimate the driving range.",
+    db: "Car database", cars: "cars", noNames: "no names",
+    step1: "1 · Choose a starting point", step2: "2 · Fine-tune the specs",
+    f_top_speed_kmh: "Top speed", f_battery_capacity_kWh: "Battery capacity", f_torque_nm: "Torque", f_acceleration_0_100_s: "0-100 km/h",
+    predict: "Predict range", yourCar: "Your car",
+    topSpeed: "Top speed", battery: "Battery", torque: "Torque", quickness: "Quickness (0-100)",
+    k_avg: "Predicted range · average of 4 models", k_eff: "Energy use (battery ÷ range)",
+    k_pct: "of EVs in the dataset have less range", k_stops: "Charging stops for a 1,000 km trip",
+    roadTitle: "Road trip from İstanbul on one charge",
+    roadNote: "Approximate road distances. Real range drops with highway speed, cold weather and A/C.",
+    modelsTitle: "What each model says", scatterTitle: "Where it sits among real EVs",
+    lgDataset: "Dataset cars", lgNear: "Closest matches", nearTitle: "Closest real cars",
+    noNamesWarn: "Car names are not available yet. Put the full car database (with brand and model columns) into web_app/data/ and restart the app. Until then the closest matches are shown by their specs.",
+    presets: ["City car", "Family SUV", "Long-range", "Sports car", "Hypercar"],
+    classes: {
+      hyper: ["Hypercar", "Brutal launch, track-day pace."],
+      sport: ["Sports car", "Quick off the line and fun on twisty roads."],
+      gt: ["Long-range tourer", "Big battery built for motorway miles."],
+      family: ["Family cruiser", "Balanced everyday EV with room for all."],
+      city: ["City car", "Light, efficient and easy to park."],
+    },
+    badges: { big: "Big battery", launch: "Launch mode", eco: "Eco", all: "All-rounder" },
+    errNan: "Please enter a number.", errRange: "Must be between {low} and {high} {unit}.",
+    serverErr: "Could not reach the server: ",
+    spread: "Models disagree by {n} km", agStrong: " — strong agreement.", agOk: " — reasonable agreement.", agWeak: " — treat this estimate with care.",
+    reach: "Reachable without charging: {list}.", nextStop: " {city} needs one stop ({n} km short).", allReach: " Even Konya is in reach!",
+    noReach: "Not even Bursa without a stop — {n} km short.",
+    axisX: "Battery (kWh) →", axisY: "↑ Range (km)", datasetCar: "Dataset car", closestN: "Closest match #{n}", yourPred: "Your car (predicted)",
+    best: "Best match", matchN: "Match #{n}", similarity: "Similarity", seats: "{n} seats",
+    thisCar: "This car", yours: "Yours", range: "Range", pred: "(pred.)", viewSpecs: "View specs ↗", datasetCarN: "Dataset car #{n}",
+    specLabels: ["Top speed", "Battery", "Torque", "0-100"],
+  },
+  tr: {
+    title: "Elektrikli Araç Menzil Tahmini",
+    subtitle: "Bir araç tipi seç ya da özellikleri gir. Eğitilmiş dört model sürüş menzilini tahmin eder.",
+    db: "Araç veritabanı", cars: "araç", noNames: "isimsiz",
+    step1: "1 · Başlangıç noktası seç", step2: "2 · Özellikleri ayarla",
+    f_top_speed_kmh: "Azami hız", f_battery_capacity_kWh: "Batarya kapasitesi", f_torque_nm: "Tork", f_acceleration_0_100_s: "0-100 km/s",
+    predict: "Menzili tahmin et", yourCar: "Senin araban",
+    topSpeed: "Azami hız", battery: "Batarya", torque: "Tork", quickness: "Çeviklik (0-100)",
+    k_avg: "Tahmini menzil · 4 modelin ortalaması", k_eff: "Enerji tüketimi (batarya ÷ menzil)",
+    k_pct: "veri setindeki araçların menzili bundan az", k_stops: "1.000 km'lik yolda şarj molası",
+    roadTitle: "Tek şarjla İstanbul'dan yolculuk",
+    roadNote: "Yol mesafeleri yaklaşıktır. Gerçek menzil otoyol hızı, soğuk hava ve klimayla düşer.",
+    modelsTitle: "Her model ne diyor", scatterTitle: "Gerçek araçlar arasındaki yeri",
+    lgDataset: "Veri setindeki araçlar", lgNear: "En yakın eşleşmeler", nearTitle: "En yakın gerçek araçlar",
+    noNamesWarn: "Araç isimleri henüz yok. brand ve model sütunlarını içeren tam araç veritabanını web_app/data/ klasörüne koyup uygulamayı yeniden başlat. O zamana kadar en yakın eşleşmeler özellikleriyle gösterilir.",
+    presets: ["Şehir arabası", "Aile SUV'u", "Uzun menzil", "Spor araba", "Hiper araba"],
+    classes: {
+      hyper: ["Hiper araba", "Sert kalkış, pist temposu."],
+      sport: ["Spor araba", "Hızlı çıkış, virajlı yollarda keyifli."],
+      gt: ["Uzun yol aracı", "Otoyol için büyük batarya."],
+      family: ["Aile aracı", "Herkese yer olan dengeli günlük araç."],
+      city: ["Şehir arabası", "Hafif, verimli, park etmesi kolay."],
+    },
+    badges: { big: "Büyük batarya", launch: "Kalkış modu", eco: "Eko", all: "Çok yönlü" },
+    errNan: "Lütfen bir sayı gir.", errRange: "{low} ile {high} {unit} arasında olmalı.",
+    serverErr: "Sunucuya ulaşılamadı: ",
+    spread: "Modeller arasındaki fark {n} km", agStrong: " — güçlü uyum.", agOk: " — makul uyum.", agWeak: " — bu tahmine temkinli yaklaş.",
+    reach: "Şarj etmeden ulaşılabilir: {list}.", nextStop: " {city} için bir mola gerekir ({n} km eksik).", allReach: " Konya bile menzilde!",
+    noReach: "Molasız Bursa'ya bile yetmiyor — {n} km eksik.",
+    axisX: "Batarya (kWh) →", axisY: "↑ Menzil (km)", datasetCar: "Veri setindeki araç", closestN: "En yakın eşleşme #{n}", yourPred: "Senin araban (tahmin)",
+    best: "En iyi eşleşme", matchN: "Eşleşme #{n}", similarity: "Benzerlik", seats: "{n} koltuk",
+    thisCar: "Bu araç", yours: "Seninki", range: "Menzil", pred: "(tahmin)", viewSpecs: "Özellikleri gör ↗", datasetCarN: "Veri setindeki araç #{n}",
+    specLabels: ["Azami hız", "Batarya", "Tork", "0-100"],
+  },
+};
+let LANG = localStorage.getItem("lang") || ((navigator.language || "").startsWith("tr") ? "tr" : "en");
+let LAST = null;   // last prediction, re-rendered on language change
+function t(key, vars) {
+  let s = I18N[LANG][key] ?? I18N.en[key] ?? key;
+  if (vars && typeof s === "string") for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
+  return s;
+}
+function setLang(lang) {
+  LANG = lang; localStorage.setItem("lang", lang);
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
+  document.title = t("title");
+  [...$("presets").children].forEach((b, i) => { b.textContent = t("presets")[i]; });
+  KEYS.forEach(k => { $(k + "_err").textContent = ""; $(k).classList.remove("invalid"); });
+  updateProfile();
+  if (LAST) render(LAST.d, LAST.car, false);
+}
+document.querySelectorAll(".lang button").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
+const svgNS = "http://www.w3.org/2000/svg";
+
+/* ---------- presets & classes ---------- */
+const PRESETS = [
+  { name: "City car",    v: [145, 38, 220, 9.5] },
+  { name: "Family SUV",  v: [180, 77, 350, 7.0] },
+  { name: "Long-range",  v: [200, 105, 550, 5.5] },
+  { name: "Sports car",  v: [250, 90, 740, 3.7] },
+  { name: "Hypercar",    v: [305, 112, 1250, 2.3] },
+];
+// same command structure in every shape so the outline can morph
+const SHAPES = {
+  hatch:  { rearTop: 40, roofY: 22, rearRoof: 42, frontRoof: 140, hoodX: 172, hoodY: 46 },
+  suv:    { rearTop: 32, roofY: 14, rearRoof: 30, frontRoof: 150, hoodX: 184, hoodY: 40 },
+  sedan:  { rearTop: 46, roofY: 22, rearRoof: 72, frontRoof: 146, hoodX: 186, hoodY: 48 },
+  coupe:  { rearTop: 50, roofY: 28, rearRoof: 82, frontRoof: 136, hoodX: 190, hoodY: 54 },
+  hyper:  { rearTop: 54, roofY: 34, rearRoof: 96, frontRoof: 132, hoodX: 186, hoodY: 58 },
+};
+const CLASSES = {
+  hyper:  { shape: "hyper", color: "#ec4647", fast: true },
+  sport:  { shape: "coupe", color: "#f47230", fast: true },
+  gt:     { shape: "sedan", color: "#6a4ce2", fast: false },
+  family: { shape: "suv",   color: "#257de0", fast: false },
+  city:   { shape: "hatch", color: "#00a888", fast: false },
+};
+function classify(v) {
+  if (v.acceleration_0_100_s <= 3.0 || v.top_speed_kmh >= 260) return "hyper";
+  if (v.acceleration_0_100_s <= 4.8 || v.top_speed_kmh >= 220) return "sport";
+  if (v.battery_capacity_kWh >= 90) return "gt";
+  if (v.battery_capacity_kWh >= 55) return "family";
+  return "city";
+}
+function bodyPath(s) {
+  return `M8,76 L8,${s.rearTop} Q8,${s.roofY + 6} ${s.rearRoof},${s.roofY} L${s.frontRoof},${s.roofY} ` +
+         `L${s.hoodX},${s.hoodY} Q228,${s.hoodY + 3} 230,${s.hoodY + 14} L230,76 Z`;
+}
+function winPath(s) {
+  const belt = s.hoodY - 1, back = Math.max(18, s.rearRoof - 18);
+  return `M${s.rearRoof + 4},${s.roofY + 5} L${s.frontRoof - 2},${s.roofY + 5} L${s.hoodX - 14},${belt} L${back},${belt} Z`;
+}
+function setPath(el, d) { el.setAttribute("d", d); el.style.d = `path("${d}")`; }
+
+/* ---------- inputs ---------- */
+const presetBox = $("presets");
+PRESETS.forEach((p, i) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "preset"; b.textContent = p.name;
+  b.onclick = () => { KEYS.forEach((k, j) => setVal(k, p.v[j])); markPreset(i); updateProfile(); };
+  presetBox.appendChild(b);
+});
+function markPreset(i) { [...presetBox.children].forEach((b, j) => b.classList.toggle("on", j === i)); }
+function setVal(k, v) { $(k).value = v; $(k + "_slider").value = v; }
+function readVals() {
+  const o = {};
+  KEYS.forEach(k => { o[k] = parseFloat(String($(k).value).replace(",", ".")); });
+  return o;
+}
+KEYS.forEach(k => {
+  const s = $(k + "_slider"), box = $(k);
+  s.addEventListener("input", () => { box.value = s.value; markPreset(-1); updateProfile(); });
+  box.addEventListener("input", () => {
+    const v = parseFloat(box.value.replace(",", "."));
+    if (!isNaN(v)) s.value = v;
+    markPreset(-1); updateProfile();
+  });
+});
+const cells = $("cells");
+for (let i = 0; i < 10; i++) cells.appendChild(document.createElement("i"));
+
+function frac(k, v) { const f = FIELDS[k]; return Math.min(1, Math.max(0, (v - f[2]) / (f[3] - f[2]))); }
+
+function updateProfile() {
+  const v = readVals();
+  if (KEYS.some(k => isNaN(v[k]))) return;
+  const cls = classify(v), c = CLASSES[cls];
+  document.documentElement.style.setProperty("--car", c.color);
+  $("klass").textContent = t("classes")[cls][0];
+  $("tagline").textContent = t("classes")[cls][1];
+  $("badge").textContent = t("badges")[v.battery_capacity_kWh >= 90 ? "big" : v.acceleration_0_100_s <= 4 ? "launch" : v.top_speed_kmh <= 160 ? "eco" : "all"];
+  setPath($("carBody"), bodyPath(SHAPES[c.shape]));
+  setPath($("carWin"), winPath(SHAPES[c.shape]));
+  $("stage").classList.toggle("fast", c.fast);
+
+  $("m_speed").textContent = v.top_speed_kmh + " km/h";
+  $("m_batt").textContent = v.battery_capacity_kWh + " kWh";
+  $("m_torque").textContent = v.torque_nm + " Nm";
+  $("m_acc").textContent = v.acceleration_0_100_s + " s";
+  $("t_speed").style.width = frac("top_speed_kmh", v.top_speed_kmh) * 100 + "%";
+  $("t_torque").style.width = frac("torque_nm", v.torque_nm) * 100 + "%";
+  $("t_acc").style.width = (1 - frac("acceleration_0_100_s", v.acceleration_0_100_s)) * 100 + "%";
+  const lit = Math.round(frac("battery_capacity_kWh", v.battery_capacity_kWh) * 9) + 1;
+  [...cells.children].forEach((el, i) => el.classList.toggle("on", i < lit));
+}
+
+/* ---------- predict ---------- */
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const body = {};
+  KEYS.forEach(k => { body[k] = $(k).value; $(k + "_err").textContent = ""; $(k).classList.remove("invalid"); });
+  $("btn").disabled = true;
+  $("stage").classList.add("driving");
+  try {
+    const res = await fetch("/predict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (data.errors) {
+      for (const [k, e] of Object.entries(data.errors)) {
+        $(k + "_err").textContent = e.code === "range" ? t("errRange", e) : t("errNan");
+        $(k).classList.add("invalid");
+      }
+      return;
+    }
+    render(data, readVals(), true);
+  } catch (err) {
+    alert(t("serverErr") + err);
+  } finally {
+    $("btn").disabled = false;
+    setTimeout(() => $("stage").classList.remove("driving"), 900);
+  }
+});
+
+function render(d, car, scroll) {
+  LAST = { d, car };
+  $("results").classList.add("show");
+  $("r_avg").innerHTML = "";
+  $("r_avg").append(String(d.average), mk("small", " km"));
+  $("r_eff").innerHTML = "";
+  $("r_eff").append((car.battery_capacity_kWh / d.average * 100).toFixed(1), mk("small", " kWh/100km"));
+  $("r_pct").textContent = d.percentile + "%";
+  $("r_stops").textContent = Math.max(0, Math.ceil(1000 / d.average) - 1);
+
+  // model bars (single series)
+  const box = $("models"); box.innerHTML = "";
+  const vals = Object.values(d.predictions), max = Math.max(...vals, 700);
+  for (const [name, km] of Object.entries(d.predictions)) {
+    const m = mk("div", null, "model");
+    const top = mk("div", null, "top"); top.append(mk("span", name), mk("strong", km + " km"));
+    const tr = mk("div", null, "track"), sp = mk("span"); tr.append(sp);
+    m.append(top, tr); box.append(m);
+    requestAnimationFrame(() => requestAnimationFrame(() => { sp.style.width = (km / max * 100) + "%"; }));
+  }
+  const spread = Math.max(...vals) - Math.min(...vals);
+  $("spread").textContent = t("spread", { n: spread }) + t(spread < 40 ? "agStrong" : spread < 90 ? "agOk" : "agWeak");
+
+  drawRoad(d.average);
+  drawScatter(car, d);
+  drawNearest(d, car);
+  if (scroll) document.querySelector(".tiles").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function mk(tag, text, cls) {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+}
+function sv(tag, attrs, text) {
+  const el = document.createElementNS(svgNS, tag);
+  for (const [a, v] of Object.entries(attrs || {})) el.setAttribute(a, v);
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+/* ---------- road trip ---------- */
+const CITIES = [["Bursa", 155], ["Eskişehir", 330], ["Ankara", 450], ["Konya", 660]];
+function drawRoad(range) {
+  const svg = $("roadSvg"); svg.innerHTML = "";
+  const X0 = 40, X1 = 860, MAX = 750, x = km => X0 + Math.min(km, MAX) / MAX * (X1 - X0), Y = 62;
+  svg.append(sv("line", { x1: X0, y1: Y, x2: X1, y2: Y, stroke: "var(--track)", "stroke-width": 10, "stroke-linecap": "round" }));
+  const fill = sv("line", { x1: X0, y1: Y, x2: X0, y2: Y, stroke: "var(--accent)", "stroke-width": 10, "stroke-linecap": "round" });
+  svg.append(fill);
+  svg.append(sv("text", { x: X0, y: Y + 34, "text-anchor": "start", class: "city" }, "İstanbul"));
+  CITIES.forEach(([name, km]) => {
+    const ok = range >= km;
+    svg.append(sv("line", { x1: x(km), y1: Y - 12, x2: x(km), y2: Y + 12, stroke: "var(--card)", "stroke-width": 3 }));
+    svg.append(sv("circle", { cx: x(km), cy: Y, r: 5, fill: ok ? "var(--ok)" : "var(--card)", stroke: ok ? "var(--card)" : "var(--faint)", "stroke-width": 2 }));
+    svg.append(sv("text", { x: x(km), y: Y + 34, "text-anchor": "middle", class: "city" + (ok ? " reached" : "") }, (ok ? "✓ " : "") + name));
+    svg.append(sv("text", { x: x(km), y: Y + 50, "text-anchor": "middle" }, km + " km"));
+  });
+  // range marker
+  const g = sv("g", { style: `transform: translateX(${X0}px); transition: transform 1s ease` });
+  g.append(sv("path", { d: "M0,-14 L0,-30", stroke: "var(--accent)", "stroke-width": 2 }));
+  g.append(sv("text", { x: 0, y: -36, "text-anchor": "middle", style: "fill:var(--text);font-weight:700;font-size:14px" }, range + " km"));
+  const mg = sv("g", { transform: `translate(0,${Y})` }); mg.append(g);
+  svg.append(mg);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    fill.setAttribute("x2", x(range));
+    fill.style.transition = "all 1s ease";
+    g.style.transform = `translateX(${x(range)}px)`;
+  }));
+  const reached = CITIES.filter(c => range >= c[1]).map(c => c[0]);
+  const next = CITIES.find(c => range < c[1]);
+  $("reach").textContent = reached.length
+    ? t("reach", { list: reached.join(", ") }) + (next ? t("nextStop", { city: next[0], n: next[1] - range }) : t("allReach"))
+    : t("noReach", { n: 155 - range });
+}
+
+/* ---------- scatter ---------- */
+function drawScatter(car, d) {
+  const svg = $("scatterSvg"); svg.innerHTML = "";
+  const M = { l: 44, r: 12, t: 24, b: 36 }, W = 480, H = 290;
+  const xs = [20, 120], ys = [100, Math.max(720, d.average + 40)];
+  const X = v => M.l + (v - xs[0]) / (xs[1] - xs[0]) * (W - M.l - M.r);
+  const Y = v => H - M.b - (v - ys[0]) / (ys[1] - ys[0]) * (H - M.t - M.b);
+  for (let b = 20; b <= 120; b += 20) {
+    svg.append(sv("line", { x1: X(b), x2: X(b), y1: M.t, y2: H - M.b, stroke: "var(--grid)" }));
+    svg.append(sv("text", { x: X(b), y: H - M.b + 16, "text-anchor": "middle" }, b));
+  }
+  for (let r = 100; r <= ys[1]; r += 100) {
+    svg.append(sv("line", { x1: M.l, x2: W - M.r, y1: Y(r), y2: Y(r), stroke: "var(--grid)" }));
+    svg.append(sv("text", { x: M.l - 8, y: Y(r) + 4, "text-anchor": "end" }, r));
+  }
+  svg.append(sv("text", { x: W - M.r, y: H - 4, "text-anchor": "end" }, t("axisX")));
+  svg.append(sv("text", { x: 4, y: 12, "text-anchor": "start" }, t("axisY")));
+
+  const pts = [];
+  const nearIdx = new Set(d.nearest.map(n => n.index));
+  POINTS.forEach((p, i) => {
+    if (p[0] == null || p[1] == null || nearIdx.has(i)) return;
+    svg.append(sv("circle", { cx: X(p[0]), cy: Y(p[1]), r: 3.5, fill: "var(--context)", opacity: .8 }));
+    pts.push({ x: X(p[0]), y: Y(p[1]), name: p[2] || t("datasetCar"), b: p[0], r: p[1] });
+  });
+  d.nearest.forEach((n, i) => {
+    const cx = X(n.specs.battery_capacity_kWh), cy = Y(n.range_km);
+    svg.append(sv("circle", { cx, cy, r: 6, fill: "var(--second)", stroke: "var(--card)", "stroke-width": 2 }));
+    pts.push({ x: cx, y: cy, name: n.name || t("closestN", { n: i + 1 }), b: n.specs.battery_capacity_kWh, r: n.range_km, real: true });
+  });
+  const ux = X(car.battery_capacity_kWh), uy = Y(d.average);
+  svg.append(sv("circle", { cx: ux, cy: uy, r: 8, fill: "var(--accent)", stroke: "var(--card)", "stroke-width": 2 }));
+  svg.append(sv("text", { x: ux + (ux > W - 90 ? -12 : 12), y: uy - 10, "text-anchor": ux > W - 90 ? "end" : "start", style: "fill:var(--text);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:4px" }, t("yourCar")));
+  pts.push({ x: ux, y: uy, name: t("yourPred"), b: car.battery_capacity_kWh, r: d.average });
+
+  const tip = $("tip");
+  svg.onmousemove = ev => {
+    const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    let best = null, bd = 12 * 12;
+    for (const p of pts) { const dd = (p.x - pt.x) ** 2 + (p.y - pt.y) ** 2; if (dd < bd) { bd = dd; best = p; } }
+    if (!best) { tip.style.display = "none"; return; }
+    tip.innerHTML = "";
+    tip.append(mk("b", best.name), `${best.b} kWh · ${best.r} km`);
+    const host = svg.parentElement.getBoundingClientRect();
+    tip.style.display = "block";
+    tip.style.left = Math.min(ev.clientX - host.left + 14, host.width - tip.offsetWidth - 8) + "px";
+    tip.style.top = (ev.clientY - host.top - 10) + "px";
+  };
+  svg.onmouseleave = () => { tip.style.display = "none"; };
+}
+
+/* ---------- nearest cars ---------- */
+const SPEC_ROWS = [["top_speed_kmh", "km/h"], ["battery_capacity_kWh", "kWh"], ["torque_nm", "Nm"], ["acceleration_0_100_s", "s"]];
+function drawNearest(d, car) {
+  const box = $("near"); box.innerHTML = "";
+  d.nearest.forEach((n, i) => {
+    const c = mk("div", null, "ncar" + (i === 0 ? " first" : ""));
+    c.append(mk("div", i === 0 ? t("best") : t("matchN", { n: i + 1 }), "rank"));
+    c.append(mk("div", n.name || t("datasetCarN", { n: n.index + 1 }), "nm"));
+    const m = mk("div", null, "match"), tr = mk("div", null, "track"), sp = mk("span");
+    sp.style.width = n.match + "%"; tr.append(sp);
+    m.append(mk("span", t("similarity")), tr, mk("b", Math.round(n.match) + "%"));
+    c.append(m);
+
+    const ex = n.extra || {}, chips = mk("div", null, "chips");
+    ["segment", "car_body_type", "drivetrain"].forEach(k => { if (ex[k]) chips.append(mk("span", String(ex[k]), "chip")); });
+    if (ex.seats) chips.append(mk("span", t("seats", { n: ex.seats }), "chip"));
+    if (ex.fast_charging_power_kw_dc) chips.append(mk("span", "DC " + ex.fast_charging_power_kw_dc + " kW", "chip"));
+    if (chips.children.length) c.append(chips);
+
+    const tbl = mk("table", null, "cmp");
+    const hr = mk("tr"); hr.append(mk("th", ""), mk("th", t("thisCar")), mk("th", t("yours"))); tbl.append(hr);
+    SPEC_ROWS.forEach(([k, unit], j) => {
+      const r = mk("tr");
+      r.append(mk("td", t("specLabels")[j]), mk("td", n.specs[k] == null ? "–" : `${n.specs[k]} ${unit}`), mk("td", `${car[k]} ${unit}`));
+      tbl.append(r);
+    });
+    const rr = mk("tr");
+    const real = mk("td"); real.append(mk("b", n.range_km + " km"));
+    rr.append(mk("td", t("range")), real, mk("td", `${d.average} km ${t("pred")}`));
+    tbl.append(rr);
+    c.append(tbl);
+
+    if (ex.source_url) {
+      const a = mk("a", t("viewSpecs")); a.href = ex.source_url; a.target = "_blank"; a.rel = "noopener noreferrer";
+      c.append(a);
+    }
+    box.append(c);
+  });
+}
+
+/* ---------- start ---------- */
+PRESETS[1].v.forEach((v, j) => setVal(KEYS[j], v));
+markPreset(1);
+setLang(LANG);
+</script>
+</body>
+</html>
